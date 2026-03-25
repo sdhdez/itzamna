@@ -1,0 +1,10 @@
+# Env files contain credentials and local paths — never commit
+.env
+.env-webui
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db

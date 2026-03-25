@@ -1,0 +1,82 @@
+services:
+  ollama:
+    build:
+      context: .
+      dockerfile: ./Dockerfile.ollama
+      args:
+        MYUSER: ${MYUSER:-foo}
+    restart: unless-stopped
+    # Wait for ollama-pull to finish so all models are present before serving
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/home/${MYUSER:-foo}/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    shm_size: 1024mb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # One-time init container: starts a local ollama server, pulls all models, then exits cleanly.
+  # ollama depends on this completing so models are in the volume before the server starts.
+  # Re-running is safe — "ollama pull" skips models that already exist.
+  # Set PULL_MODELS in .env as space-separated list, e.g.:
+  #   PULL_MODELS=qwen2.5:4b qwen3:8b qwen3-coder:30b
+  # NOTE: do not use OLLAMA_MODELS — that is a reserved ollama env var for the storage path
+  ollama-pull:
+    restart: "no"
+    volumes:
+      - ollama_data:/home/${MYUSER:-foo}/.ollama
+    environment:
+      - PULL_MODELS=${PULL_MODELS:-qwen3.5:0.8b}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        ollama serve &
+        OLLAMA_PID=$$!
+        until ollama list 2>/dev/null; do sleep 1; done
+        for model in $$PULL_MODELS; do
+          ollama pull "$$model"
+        done
+        kill $$OLLAMA_PID
+        wait $$OLLAMA_PID 2>/dev/null
+
+  # Chat UI — accessible at http://localhost:3000
+  open-webui:
+    image: openwebui/open-webui:latest
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    ports:
+      - "3000:8080"
+    volumes:
+      - open_webui_data:/app/backend/data
+    env_file:
+      - .env-webui
+
+volumes:
+  ollama_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${OLLAMA_DATA}
+  open_webui_data:

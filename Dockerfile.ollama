@@ -1,0 +1,38 @@
+# Arch Linux base image — rolling release, keeps packages up to date
+FROM archlinux/archlinux:latest
+LABEL maintainer="Simon D. HERNANDEZ"
+
+# Non-root username, overridable at build time: docker build --build-arg MYUSER=foo
+ARG MYUSER=${MYUSER:-foo}
+ENV MYUSER=${MYUSER}
+
+# Inject custom pacman mirrors/settings and vim config
+COPY configs/pacman.conf /etc/
+COPY configs/vimrc /etc/
+
+# Install general dev tooling first (cached separately from ollama layer below)
+RUN pacman -Syy && \
+    pacman -S --noconfirm --needed \
+    vim git base-devel python python-pip
+
+# Install ollama with CUDA support (GPU inference via NVIDIA runtime)
+RUN pacman -Syy && \
+    pacman -S --noconfirm --needed \
+    ollama-cuda
+
+# Minimal pass-through entrypoint — allows CMD to be overridden at runtime
+RUN cat << 'EOF' > /usr/local/bin/entrypoint.sh
+#!/bin/bash
+exec "$@"
+EOF
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Create non-root user and switch to it for all subsequent steps
+RUN useradd -m ${MYUSER}
+USER ${MYUSER}
+WORKDIR /home/${MYUSER}
+
+USER ${MYUSER}
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+# Default command: start the Ollama API server on port 11434
+CMD ["ollama", "serve"]
