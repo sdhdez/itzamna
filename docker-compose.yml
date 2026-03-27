@@ -1,5 +1,6 @@
 services:
   ollama:
+    image: local/ollama:local
     build:
       context: .
       dockerfile: ./Dockerfile.ollama
@@ -38,6 +39,7 @@ services:
   #   PULL_MODELS=qwen2.5:4b qwen3:8b qwen3-coder:30b
   # NOTE: do not use OLLAMA_MODELS — that is a reserved ollama env var for the storage path
   ollama-pull:
+    image: local/ollama:local
     restart: "no"
     volumes:
       - ollama_data:/home/${MYUSER:-foo}/.ollama
