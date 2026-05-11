@@ -1,0 +1,40 @@
+FROM archlinux/archlinux:latest
+LABEL maintainer="Simon D. HERNANDEZ"
+
+ARG MYUSER=${MYUSER:-foo}
+ENV MYUSER=${MYUSER}
+
+COPY configs/pacman.conf /etc/
+COPY configs/vimrc /etc/
+
+# python + python-pip are the only pacman packages — everything else goes through uv
+RUN pacman -Syy && \
+    pacman -S --noconfirm --needed \
+    python python-pip
+
+RUN cat << 'EOF' > /usr/local/bin/entrypoint.sh
+#!/bin/bash
+exec "$@"
+EOF
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+RUN useradd -m ${MYUSER}
+USER ${MYUSER}
+WORKDIR /home/${MYUSER}
+
+ENV PATH="/home/${MYUSER}/.local/bin:/home/${MYUSER}/.venv/bin:${PATH}"
+ENV VIRTUAL_ENV="/home/${MYUSER}/.venv"
+
+RUN pip install uv --break-system-packages && \
+    uv venv --seed && \
+    uv pip install fastmcp httpx gunicorn uvicorn
+
+COPY --chown=${MYUSER} mcp_server.py .
+
+EXPOSE 8000
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["gunicorn", "mcp_server:app", \
+     "--workers", "2", \
+     "--worker-class", "uvicorn.workers.UvicornWorker", \
+     "--bind", "0.0.0.0:8000"]

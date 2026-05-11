@@ -10,15 +10,21 @@ ENV MYUSER=${MYUSER}
 COPY configs/pacman.conf /etc/
 COPY configs/vimrc /etc/
 
-# Install general dev tooling first (cached separately from ollama layer below)
-RUN pacman -Syy && \
-    pacman -S --noconfirm --needed \
-    vim git base-devel python python-pip
+# Full system upgrade — Arch rolling release; keeps the base image in sync with current
+# repos to avoid ABI mismatches (e.g. curl/ngtcp2) before any package installs.
+RUN pacman -Syu --noconfirm
 
-# Install ollama with CUDA support (GPU inference via NVIDIA runtime)
-RUN pacman -Syy && \
-    pacman -S --noconfirm --needed \
-    ollama-cuda
+# Install general dev tooling (separate layer so it stays cached across ollama rebuilds)
+RUN pacman -S --noconfirm --needed \
+    vim git base-devel python python-pip curl zstd
+
+# Install Ollama via direct tarball — bundles CUDA 12 libs with Blackwell (SM 12.0) support,
+# bypassing the Arch package which may lag behind upstream CUDA compatibility updates.
+# install.sh exits 0 without placing the binary in container environments (no systemd), so we
+# pull the tarball directly the same way install.sh does internally.
+RUN curl -fsSL "https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tar.zst" \
+    | zstd -d - | tar -C /usr/local -x \
+    && chmod 755 /usr/local/bin/ollama
 
 # Minimal pass-through entrypoint — allows CMD to be overridden at runtime
 RUN cat << 'EOF' > /usr/local/bin/entrypoint.sh

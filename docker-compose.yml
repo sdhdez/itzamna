@@ -6,6 +6,7 @@ services:
       dockerfile: ./Dockerfile.ollama
       args:
         MYUSER: ${MYUSER:-foo}
+    runtime: nvidia
     restart: unless-stopped
     # Wait for ollama-pull to finish so all models are present before serving
     depends_on:
@@ -13,6 +14,7 @@ services:
         condition: service_completed_successfully
     environment:
       - OLLAMA_HOST=0.0.0.0:11434
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     ports:
       - "11434:11434"
     volumes:
@@ -58,6 +60,25 @@ services:
         kill $$OLLAMA_PID
         wait $$OLLAMA_PID 2>/dev/null
 
+  # MCP server — exposes stack info to Claude Code over HTTP (port 8000)
+  itzamna-mcp:
+    image: local/itzamna-mcp:local
+    build:
+      context: .
+      dockerfile: ./Dockerfile.mcp
+      args:
+        MYUSER: ${MYUSER:-foo}
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - PULL_MODELS=${PULL_MODELS:-}
+      - OLLAMA_URL=${OLLAMA_URL}
+      - WEBUI_URL=${WEBUI_URL}
+    ports:
+      - "8000:8000"
+
   # Chat UI — accessible at http://localhost:3000
   open-webui:
     image: openwebui/open-webui:latest
@@ -66,7 +87,7 @@ services:
       ollama:
         condition: service_healthy
     environment:
-      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_BASE_URL=${OLLAMA_URL}
     ports:
       - "3000:8080"
     volumes:
