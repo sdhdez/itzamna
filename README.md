@@ -13,7 +13,10 @@ Provides a self-hosted LLM stack accessible from the local network.
 |---------|-------|------|---------|
 | `ollama` | `local build` (Arch + CUDA) | 11434 | LLM inference API |
 | `ollama-pull` | same | — | One-time model downloader (init container) |
+| `itzamna-mcp` | `local build` (Arch + Python) | 8000 | MCP server for Claude Code integration |
 | `open-webui` | `openwebui/open-webui:latest` | 3000 | Chat UI |
+
+`Dockerfile.devel` is also present in the repo — a standalone dev image (Arch + ollama-cuda + vLLM) not included in the main compose stack.
 
 ## Use cases
 
@@ -27,6 +30,17 @@ Provides a self-hosted LLM stack accessible from the local network.
 - Docker with the NVIDIA Container Toolkit (`nvidia-ctk`)
 - An NVIDIA GPU with enough VRAM for the models you configure
 - A bind-mount directory for model storage (set via `OLLAMA_DATA`)
+
+## Local environment
+
+A conda environment provides Node.js and `npx`, required by the `ollama` MCP server in `.mcp.json`.
+
+```bash
+conda env create -f conda/environment.yml --prefix .conda
+conda activate ./.conda
+```
+
+The environment is created locally in `.conda/` inside the project directory. Once active, `npx` is available in `$PATH` and Claude Code can spawn the `ollama-mcp` stdio server automatically.
 
 ## Configuration
 
@@ -43,6 +57,8 @@ Copy and edit the env files before starting:
 MYUSER=hunahpu                          # non-root user inside the ollama container
 OLLAMA_DATA=/path/to/your/volume        # host path where models are stored
 PULL_MODELS=qwen3:8b qwen3-coder:30b   # space-separated list of models to pull on first run
+OLLAMA_URL=http://ollama:11434          # Ollama API URL used by open-webui and itzamna-mcp
+WEBUI_URL=http://localhost:3000         # Open WebUI public URL used by itzamna-mcp
 ```
 
 > **Do not use `OLLAMA_MODELS`** — that is a reserved ollama env var for the storage path.
@@ -50,6 +66,25 @@ PULL_MODELS=qwen3:8b qwen3-coder:30b   # space-separated list of models to pull 
 ### `.env-webui`
 
 Controls Open WebUI authentication. See `docker-compose.yml` comments for available vars.
+
+## Claude Code / MCP integration
+
+The stack includes an MCP server (`itzamna-mcp`) that exposes stack metadata to Claude Code.
+When the stack is running, Claude Code connects automatically via `.mcp.json`.
+
+Two MCP servers are registered:
+- `ollama` — direct model access via `npx -y ollama-mcp` (requires Node.js on the host)
+- `itzamna` — stack info tools over HTTP at `http://localhost:8000/mcp`
+
+No manual configuration is needed; `.mcp.json` is committed to the repo.
+
+To load or reload MCP servers after starting the stack or changing `.mcp.json`, reload the VS Code window:
+
+```
+Ctrl+Shift+P → Developer: Reload Window
+```
+
+After reload, both servers should appear as **Connected** in the MCP panel (accessible via the Claude Code chat).
 
 ## Usage
 

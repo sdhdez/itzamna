@@ -1,5 +1,77 @@
 # itzamna — Local AI Agent Infrastructure
 
+## Ground rules
+
+1. **Stay in the project directory.** Only read, search, or execute within `./` (the project root). Never access system paths (`~`, `/root`, `/tmp`, `/usr`, `/var`, package caches, or any path outside this repo). If information is not in this directory, say so and ask the user.
+
+2. **Never assume — ask first.** This applies to every aspect: system state, installed tools, package contents, user intent, what a command does on this specific system, what the user wants next, or any inference not directly supported by project files or the user's explicit words. If something is not stated or directly visible in `./`, stop and ask.
+
+## Local memory
+
+At the start of every session, read `.claude/memory/MEMORY.md` for persistent context about this project and working preferences. Write new memories there (not to `~/.claude/`).
+
+## Coding guidelines
+
+Behavioral guidelines to reduce common LLM coding mistakes.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
+
+### 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them — don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+### 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it — don't delete it.
+
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+### 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+
 ## Orchestration Strategy
 
 Claude Code is the orchestrator. Before solving tasks directly, delegate to the local Ollama instance first.
@@ -37,9 +109,13 @@ It is a **development/test setup — NOT production ready**.
 - `docker-compose.yml` — full stack definition
 - `Dockerfile.ollama` — custom Ollama image (Arch + CUDA)
 - `Dockerfile.mcp` — MCP server image
-- `.env` — `MYUSER`, `OLLAMA_DATA`, `PULL_MODELS`
+- `.env` — `MYUSER`, `OLLAMA_DATA`, `PULL_MODELS`, `OLLAMA_URL`, `WEBUI_URL`
 - `.env-webui` — WebUI auth settings
 - `mcp_server.py` — FastMCP server exposing stack info as MCP tools (see below)
+- `Dockerfile.devel` — dev image (Arch + ollama-cuda + vLLM via uv); not used in main compose
+- `.mcp.json` — Claude Code MCP client config: `ollama` server (npx ollama-mcp) and `itzamna` server (HTTP localhost:8000)
+- `conda/environment.yml` — conda environment with Node.js; required for the `ollama` MCP stdio server (`npx ollama-mcp`). Install to `.conda/` with `conda env create -f conda/environment.yml --prefix .conda`, then activate with `conda activate ./.conda`.
+- `configs/` — `pacman.conf` and `vimrc` copied into all three Dockerfiles
 
 ## Build & GPU notes
 
@@ -72,7 +148,7 @@ If Ollama logs show `library=cpu` and `total_vram=0 B` at startup:
 
 ## itzamna MCP server
 
-Use the `itzamna` MCP tools **before** querying Ollama for stack metadata — they read local config files without network calls.
+Two MCP servers are configured in `.mcp.json`. The `ollama` server (via `npx -y ollama-mcp`) provides direct model interaction with the running Ollama instance. The `itzamna` server (HTTP at `localhost:8000/mcp`) exposes stack metadata without network calls to Ollama — use it first for orientation tasks.
 
 | Tool | When to use |
 |------|-------------|

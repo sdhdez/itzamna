@@ -68,7 +68,7 @@ services:
       dockerfile: ./Dockerfile.mcp
       args:
         MYUSER: ${MYUSER:-foo}
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       ollama:
         condition: service_healthy
@@ -82,7 +82,7 @@ services:
   # Chat UI — accessible at http://localhost:3000
   open-webui:
     image: openwebui/open-webui:latest
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       ollama:
         condition: service_healthy
