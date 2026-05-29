@@ -14,9 +14,10 @@ Provides a self-hosted LLM stack accessible from the local network.
 | `ollama` | `local build` (Arch + CUDA) | 11434 | LLM inference API |
 | `ollama-pull` | same | — | One-time model downloader (init container) |
 | `itzamna-mcp` | `local build` (Arch + Python) | 8000 | MCP server for Claude Code integration |
+| `playwright-mcp` | `mcp/playwright` | 8931 | Headless-Chromium browser automation (MCP) |
 | `open-webui` | `openwebui/open-webui:latest` | 3000 | Chat UI |
 
-`Dockerfile.devel` is also present in the repo — a standalone dev image (Arch + ollama-cuda + vLLM) not included in the main compose stack.
+`Dockerfile.devel` is also present in the repo — a standalone dev image (Arch + ollama-cuda) not included in the main compose stack.
 
 ## Use cases
 
@@ -58,7 +59,8 @@ MYUSER=hunahpu                          # non-root user inside the ollama contai
 OLLAMA_DATA=/path/to/your/volume        # host path where models are stored
 PULL_MODELS=qwen3:8b qwen3-coder:30b   # space-separated list of models to pull on first run
 OLLAMA_URL=http://ollama:11434          # Ollama API URL used by open-webui and itzamna-mcp
-WEBUI_URL=http://localhost:3000         # Open WebUI public URL used by itzamna-mcp
+WEBUI_DATA=/path/to/webui/volume        # host path for Open WebUI data (bind mount)
+WEBUI_URL=http://localhost:3000         # Open WebUI public URL (informational; unused by compose)
 ```
 
 > **Do not use `OLLAMA_MODELS`** — that is a reserved ollama env var for the storage path.
@@ -72,9 +74,10 @@ Controls Open WebUI authentication. See `docker-compose.yml` comments for availa
 The stack includes an MCP server (`itzamna-mcp`) that exposes stack metadata to Claude Code.
 When the stack is running, Claude Code connects automatically via `.mcp.json`.
 
-Two MCP servers are registered:
+Three MCP servers are registered:
 - `ollama` — direct model access via `npx -y ollama-mcp` (requires Node.js on the host)
-- `itzamna` — stack info tools over HTTP at `http://localhost:8000/mcp`
+- `itzamna` — live Ollama model inventory over HTTP at `http://localhost:8000/mcp`
+- `playwright` — headless-Chromium browser automation over HTTP at `http://localhost:8931/mcp`
 
 No manual configuration is needed; `.mcp.json` is committed to the repo.
 
@@ -84,7 +87,7 @@ To load or reload MCP servers after starting the stack or changing `.mcp.json`, 
 Ctrl+Shift+P → Developer: Reload Window
 ```
 
-After reload, both servers should appear as **Connected** in the MCP panel (accessible via the Claude Code chat).
+After reload, all three servers should appear as **Connected** in the MCP panel (accessible via the Claude Code chat).
 
 ## Usage
 
@@ -131,4 +134,3 @@ curl http://localhost:11434/api/generate -d '{
 - `WEBUI_AUTH=False` — the UI has no login, anyone on the network can access it
 - Credentials in `.env-webui` are plain text — do not commit them
 - No resource limits set on containers beyond `shm_size`
-- `open_webui_data` volume is not bind-mounted — data is in Docker's managed storage

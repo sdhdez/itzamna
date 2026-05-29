@@ -103,6 +103,7 @@ It is a **development/test setup — NOT production ready**.
 - **ollama** — LLM inference API on port 11434, custom Arch+CUDA image
 - **ollama-pull** — one-shot init container; pulls models into the shared volume before `ollama` starts
 - **itzamna-mcp** — MCP server exposing stack info to Claude Code over HTTP (port 8000)
+- **playwright-mcp** — Playwright MCP server (headless Chromium) over HTTP (port 8931)
 - **open-webui** — Chat UI on port 3000
 
 ### Key files
@@ -112,8 +113,8 @@ It is a **development/test setup — NOT production ready**.
 - `.env` — `MYUSER`, `OLLAMA_DATA`, `PULL_MODELS`, `OLLAMA_URL`, `WEBUI_URL`
 - `.env-webui` — WebUI auth settings
 - `mcp_server.py` — FastMCP server exposing stack info as MCP tools (see below)
-- `Dockerfile.devel` — dev image (Arch + ollama-cuda + vLLM via uv); not used in main compose
-- `.mcp.json` — Claude Code MCP client config: `ollama` server (npx ollama-mcp) and `itzamna` server (HTTP localhost:8000)
+- `Dockerfile.devel` — dev image (Arch + ollama-cuda); not used in main compose
+- `.mcp.json` — Claude Code MCP client config: `ollama` server (npx ollama-mcp), `itzamna` server (HTTP localhost:8000), and `playwright` server (HTTP localhost:8931)
 - `conda/environment.yml` — conda environment with Node.js; required for the `ollama` MCP stdio server (`npx ollama-mcp`). Install to `.conda/` with `conda env create -f conda/environment.yml --prefix .conda`, then activate with `conda activate ./.conda`.
 - `configs/` — `pacman.conf` and `vimrc` copied into all three Dockerfiles
 
@@ -148,11 +149,8 @@ If Ollama logs show `library=cpu` and `total_vram=0 B` at startup:
 
 ## itzamna MCP server
 
-Two MCP servers are configured in `.mcp.json`. The `ollama` server (via `npx -y ollama-mcp`) provides direct model interaction with the running Ollama instance. The `itzamna` server (HTTP at `localhost:8000/mcp`) exposes stack metadata without network calls to Ollama — use it first for orientation tasks.
+Three MCP servers are configured in `.mcp.json`. The `ollama` server (via `npx -y ollama-mcp`) provides direct model interaction with the running Ollama instance. The `playwright` server (HTTP at `localhost:8931/mcp`) provides headless-Chromium browser automation. The `itzamna` server (HTTP at `localhost:8000/mcp`) exposes a live model inventory by querying the running Ollama instance.
 
 | Tool | When to use |
 |------|-------------|
-| `get_stack_info()` | Quick orientation: services, URLs, configured models |
-| `list_configured_models()` | Which models are in `.env` (no Ollama needed) |
-| `list_services()` | Full service list from `docker-compose.yml` |
-| `list_live_models()` | Actually-loaded models from the running Ollama instance |
+| `list_live_models()` | List all Ollama models with size, quantization, and which are currently loaded in GPU memory |

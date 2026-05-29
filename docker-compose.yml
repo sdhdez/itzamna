@@ -60,87 +60,7 @@ services:
         kill $$OLLAMA_PID
         wait $$OLLAMA_PID 2>/dev/null
 
-  # Embedding model (microsoft/harrier-oss-v1-0.6b) served via vLLM pooling runner
-  vllm-embed:
-    image: local/vllm:local
-    build:
-      context: .
-      dockerfile: ./Dockerfile.vllm
-      args:
-        MYUSER: ${MYUSER:-foo}
-    runtime: nvidia
-    restart: unless-stopped
-    environment:
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-      - VLLM_USE_FLASHINFER_SAMPLER=0
-    command: >
-      vllm serve
-      --model microsoft/harrier-oss-v1-0.6b
-      --runner pooling
-      --host 0.0.0.0
-      --port 8080
-      --gpu-memory-utilization ${VLLM_GPU_UTIL_EMBED:-0.10}
-      --enforce-eager
-      --max-model-len 2048
-      --max-num-seqs 2
-    ports:
-      - "8080:8080"
-    volumes:
-      - vllm_data:/home/${MYUSER:-foo}/.cache/huggingface
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 180s
-    shm_size: 1024mb
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
-  # Small generative model served via vLLM (swappable via VLLM_GEN_MODEL in .env)
-  vllm-gen:
-    image: local/vllm:local
-    runtime: nvidia
-    restart: unless-stopped
-    environment:
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-      - VLLM_USE_FLASHINFER_SAMPLER=0
-    command: >
-      vllm serve
-      --model ${VLLM_GEN_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
-      --host 0.0.0.0
-      --port 8080
-      --gpu-memory-utilization ${VLLM_GPU_UTIL_GEN:-0.15}
-      --enforce-eager
-      --max-model-len 2048
-      --max-num-seqs 2
-    ports:
-      - "8081:8080"
-    volumes:
-      - vllm_data:/home/${MYUSER:-foo}/.cache/huggingface
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 180s
-    shm_size: 1024mb
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
-  # MCP server — unified model inventory across Ollama and vLLM (port 8000)
+  # MCP server — Ollama model inventory (port 8000)
   itzamna-mcp:
     image: local/itzamna-mcp:local
     build:
@@ -152,16 +72,27 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
-      vllm-embed:
-        condition: service_healthy
-      vllm-gen:
-        condition: service_healthy
     environment:
       - OLLAMA_URL=${OLLAMA_URL}
-      - VLLM_EMBED_URL=${VLLM_EMBED_URL}
-      - VLLM_GEN_URL=${VLLM_GEN_URL}
     ports:
       - "8000:8000"
+
+  # Playwright MCP — headless Chromium browser automation over HTTP (port 8931)
+  # Official Docker MCP Catalog image (mcp/playwright). Its ENTRYPOINT already runs
+  #   node /app/cli.js --headless --browser chromium --no-sandbox
+  # so we only append the HTTP transport flags. Endpoint: http://localhost:8931/mcp
+  playwright-mcp:
+    image: mcp/playwright
+    restart: "no"
+    command: ["--port", "8931", "--host", "0.0.0.0"]
+    ports:
+      - "8931:8931"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8931/mcp',r=>process.exit(0)).on('error',()=>process.exit(1)).setTimeout(5000,()=>process.exit(1))"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   # Chat UI — accessible at http://localhost:3000
   open-webui:
@@ -192,9 +123,3 @@ volumes:
       type: none
       o: bind
       device: ${WEBUI_DATA}
-  vllm_data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: ${VLLM_DATA}
