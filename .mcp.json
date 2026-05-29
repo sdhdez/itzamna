@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "ollama": {
+      "type": "stdio",
       "command": "npx",
       "args": ["-y", "ollama-mcp"],
       "env": {
@@ -8,6 +9,7 @@
       }
     },
     "itzamna": {
+      "type": "http",
       "url": "http://localhost:8000/mcp"
     }
   }
